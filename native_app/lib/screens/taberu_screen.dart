@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -9,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../models/shop.dart';
 import '../services/shop_service.dart';
 import '../utils/opening_hours.dart';
+import '../widgets/shop_map.dart';
 
 /// 食べるタブ：彦根の飲食店を地図と一覧で探す
 class TaberuScreen extends StatefulWidget {
@@ -48,7 +48,7 @@ const _minSheet = 0.22;
 
 class _TaberuScreenState extends State<TaberuScreen> {
   final _service = ShopService();
-  final _mapController = MapController();
+  final _mapKey = GlobalKey<ShopMapState>();
   final _sheetController = DraggableScrollableController();
   final _searchController = TextEditingController();
 
@@ -124,8 +124,7 @@ class _TaberuScreenState extends State<TaberuScreen> {
   void _select(Shop shop, {bool moveMap = true}) {
     setState(() => _selected = shop);
     if (moveMap) {
-      final zoom = _mapController.camera.zoom < 16 ? 16.0 : _mapController.camera.zoom;
-      _mapController.move(shop.position, zoom);
+      _mapKey.currentState?.moveTo(shop.position);
     }
     if (_sheetController.isAttached && _sheetController.size > 0.45) {
       _sheetController.animateTo(
@@ -157,7 +156,7 @@ class _TaberuScreenState extends State<TaberuScreen> {
       final here = LatLng(pos.latitude, pos.longitude);
       if (!mounted) return;
       setState(() => _myLocation = here);
-      _mapController.move(here, 16);
+      _mapKey.currentState?.moveTo(here);
     } on TimeoutException {
       _showMessage('現在地を取得できませんでした。少し待ってからもう一度お試しください。');
     } catch (e) {
@@ -186,7 +185,14 @@ class _TaberuScreenState extends State<TaberuScreen> {
           final sheetTop = constraints.maxHeight * _minSheet;
           return Stack(
             children: [
-              Positioned.fill(child: _buildMap(shops)),
+              // 地図は一覧シートの上端まで。出典表示（左下）がシートに隠れないようにする
+              Positioned(
+                left: 0,
+                right: 0,
+                top: 0,
+                bottom: sheetTop - 1,
+                child: _buildMap(shops),
+              ),
               Positioned(
                 left: 0,
                 right: 0,
@@ -195,24 +201,18 @@ class _TaberuScreenState extends State<TaberuScreen> {
               ),
               Positioned(
                 right: 12,
-                bottom: sheetTop + (_selected != null ? 168 : 12),
+                bottom: sheetTop + (_selected != null ? 190 : 34),
                 child: _MapButton(
                   icon: _locating ? null : Icons.my_location,
                   tooltip: '現在地を表示',
                   onPressed: _locating ? null : _locateMe,
                 ),
               ),
-              // 出典表示はお店カードに隠れないよう、絞り込みの下に置く
-              Positioned(
-                right: 12,
-                top: MediaQuery.paddingOf(context).top + 8 + 50 + 8 + 36 + 6,
-                child: const _Attribution(),
-              ),
               if (_selected != null)
                 Positioned(
                   left: 12,
                   right: 12,
-                  bottom: sheetTop + 12,
+                  bottom: sheetTop + 32,
                   child: _SelectedShopCard(
                     shop: _selected!,
                     distance: _distanceTo(_selected!),
@@ -229,49 +229,17 @@ class _TaberuScreenState extends State<TaberuScreen> {
   }
 
   Widget _buildMap(List<Shop> shops) {
-    final selectedId = _selected?.id;
-    return FlutterMap(
-      mapController: _mapController,
-      options: MapOptions(
-        initialCenter: _initialCenter,
-        initialZoom: 14.5,
-        minZoom: 11,
-        maxZoom: 19,
-        onTap: (_, __) => setState(() => _selected = null),
-      ),
-      children: [
-        TileLayer(
-          urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-          userAgentPackageName: 'com.hikone.kurashi',
-        ),
-        MarkerLayer(
-          markers: [
-            for (final s in shops)
-              if (s.id != selectedId)
-                Marker(
-                  point: s.position,
-                  width: 28,
-                  height: 28,
-                  child: _ShopPin(onTap: () => _select(s, moveMap: false)),
-                ),
-            if (_selected != null)
-              Marker(
-                point: _selected!.position,
-                width: 44,
-                height: 44,
-                alignment: Alignment.topCenter,
-                child: const Icon(Icons.location_on, color: _accent, size: 44),
-              ),
-            if (_myLocation != null)
-              Marker(
-                point: _myLocation!,
-                width: 22,
-                height: 22,
-                child: const _MyLocationDot(),
-              ),
-          ],
-        ),
-      ],
+    return ShopMap(
+      key: _mapKey,
+      shops: shops,
+      selected: _selected,
+      myLocation: _myLocation,
+      initialCenter: _initialCenter,
+      onShopTap: (id) {
+        final shop = _shops.where((s) => s.id == id).firstOrNull;
+        if (shop != null) _select(shop, moveMap: false);
+      },
+      onMapTap: () => setState(() => _selected = null),
     );
   }
 
@@ -788,56 +756,6 @@ class _FilterChip extends StatelessWidget {
   }
 }
 
-class _ShopPin extends StatelessWidget {
-  const _ShopPin({required this.onTap});
-
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      behavior: HitTestBehavior.opaque,
-      child: Center(
-        child: Container(
-          width: 14,
-          height: 14,
-          decoration: BoxDecoration(
-            color: _accent,
-            shape: BoxShape.circle,
-            border: Border.all(color: Colors.white, width: 2),
-            boxShadow: const [
-              BoxShadow(
-                color: Color(0x40000000),
-                blurRadius: 3,
-                offset: Offset(0, 1),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _MyLocationDot extends StatelessWidget {
-  const _MyLocationDot();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: const Color(0xFF2563EB),
-        shape: BoxShape.circle,
-        border: Border.all(color: Colors.white, width: 3),
-        boxShadow: const [
-          BoxShadow(color: Color(0x40000000), blurRadius: 4, offset: Offset(0, 1)),
-        ],
-      ),
-    );
-  }
-}
-
 class _MapButton extends StatelessWidget {
   const _MapButton({required this.icon, required this.tooltip, this.onPressed});
 
@@ -863,31 +781,6 @@ class _MapButton extends StatelessWidget {
                 child: CircularProgressIndicator(strokeWidth: 2, color: _accent),
               )
             : Icon(icon, color: _accent),
-      ),
-    );
-  }
-}
-
-class _Attribution extends StatelessWidget {
-  const _Attribution();
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: () => launchUrl(
-        Uri.parse('https://www.openstreetmap.org/copyright'),
-        mode: LaunchMode.externalApplication,
-      ),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-        decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.85),
-          borderRadius: BorderRadius.circular(4),
-        ),
-        child: const Text(
-          '© OpenStreetMap contributors',
-          style: TextStyle(fontSize: 10, color: _muted),
-        ),
       ),
     );
   }
