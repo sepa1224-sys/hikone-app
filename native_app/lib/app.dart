@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'main.dart' as main_app;
-import 'screens/login_screen.dart';
 import 'screens/main_scaffold.dart';
 
 /// アプリ本体
@@ -78,13 +77,7 @@ class _AuthGateState extends State<AuthGate> {
     super.dispose();
   }
 
+  /// ログインしていなくてもアプリは使える（会員情報タブだけログインが必要）。
   @override
-  Widget build(BuildContext context) {
-    final session = Supabase.instance.client.auth.currentSession;
-
-    if (session != null) {
-      return const MainScaffold();
-    }
-    return const LoginScreen();
-  }
+  Widget build(BuildContext context) => const MainScaffold();
 }

@@ -202,9 +202,10 @@ class _TaberuScreenState extends State<TaberuScreen> {
                   onPressed: _locating ? null : _locateMe,
                 ),
               ),
+              // 出典表示はお店カードに隠れないよう、絞り込みの下に置く
               Positioned(
-                left: 8,
-                bottom: sheetTop + 4,
+                right: 12,
+                top: MediaQuery.paddingOf(context).top + 8 + 50 + 8 + 36 + 6,
                 child: const _Attribution(),
               ),
               if (_selected != null)

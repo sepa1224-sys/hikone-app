@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -27,6 +29,27 @@ class _MainScaffoldState extends State<MainScaffold> {
     LivingScreen(),
     ProfileScreen(),
   ];
+
+  StreamSubscription<AuthState>? _authSubscription;
+
+  @override
+  void initState() {
+    super.initState();
+    _authSubscription =
+        Supabase.instance.client.auth.onAuthStateChange.listen((state) {
+      if (!mounted) return;
+      setState(() {
+        // ログアウトしたら会員情報タブからホームへ戻す
+        if (state.session == null && _currentIndex == 4) _currentIndex = 2;
+      });
+    });
+  }
+
+  @override
+  void dispose() {
+    _authSubscription?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -145,9 +168,14 @@ class _MainScaffoldState extends State<MainScaffold> {
     );
   }
 
-  void _goToLogin() {
-    Navigator.of(context).pushReplacement(
+  /// ログイン画面を上に重ねて開く。ログインできたら閉じて会員情報タブを表示する。
+  Future<void> _goToLogin() async {
+    await Navigator.of(context).push(
       MaterialPageRoute(builder: (_) => const LoginScreen()),
     );
+    if (!mounted) return;
+    if (Supabase.instance.client.auth.currentSession != null) {
+      setState(() => _currentIndex = 4);
+    }
   }
 }
