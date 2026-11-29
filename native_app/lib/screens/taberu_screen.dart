@@ -6,8 +6,10 @@ import 'package:latlong2/latlong.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../models/shop.dart';
+import '../services/quest_service.dart';
 import '../services/shop_service.dart';
 import '../utils/opening_hours.dart';
+import '../widgets/coin_toast.dart';
 import '../widgets/shop_map.dart';
 
 /// 食べるタブ：彦根の飲食店を地図と一覧で探す
@@ -123,6 +125,10 @@ class _TaberuScreenState extends State<TaberuScreen> {
 
   void _select(Shop shop, {bool moveMap = true}) {
     setState(() => _selected = shop);
+    // 「気になるお店をさがす」クエスト
+    QuestService.instance.claimQuietly('daily_shop').then((r) {
+      if (r != null && mounted) showCoinToast(context, r.reward, label: 'お店をさがす');
+    });
     if (moveMap) {
       _mapKey.currentState?.moveTo(shop.position);
     }

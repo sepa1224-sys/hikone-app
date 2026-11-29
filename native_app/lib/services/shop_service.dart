@@ -16,7 +16,7 @@ class ShopService {
         .neq('status', 'closed')
         .not('latitude', 'is', null)
         .not('longitude', 'is', null)
-        .order('name')
+        .order('name', ascending: true)
         .limit(2000);
     return rows.map(Shop.fromMap).toList();
   }

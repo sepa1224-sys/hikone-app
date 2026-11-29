@@ -9,6 +9,7 @@ import 'ido_screen.dart';
 import 'living_screen.dart';
 import 'profile_screen.dart';
 import 'login_screen.dart';
+import '../services/quest_service.dart';
 
 /// Web版 BottomNavigation に相当するメインスキャフォールド
 /// 5タブ: 食べる、移動、ホーム、暮らし、会員情報
@@ -35,9 +36,12 @@ class _MainScaffoldState extends State<MainScaffold> {
   @override
   void initState() {
     super.initState();
+    QuestService.instance.refresh();
     _authSubscription =
         Supabase.instance.client.auth.onAuthStateChange.listen((state) {
       if (!mounted) return;
+      // ログイン・ログアウトでコイン残高を読み直す
+      QuestService.instance.refresh();
       setState(() {
         // ログアウトしたら会員情報タブからホームへ戻す
         if (state.session == null && _currentIndex == 4) _currentIndex = 2;
